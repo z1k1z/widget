@@ -54,8 +54,20 @@ function schedule(now) {
 
 const defaultColor = "#FF2D55"
 const settingsKey = "school-widget-10g-accent-v1"
+const monoKey = "school-widget-10g-monochrome"
 const white = new Color("#FFFFFF")
-const gray = new Color("#99999F")
+const gray = new Color("#D0D0D0")
+const outline = new Color("#101010", 0.9)
+
+// Сохраняем выбранный HEX, а для мелких надписей осветляем слишком тёмный акцент.
+function readableAccent(hex) {
+  const rgb = hex.slice(1).match(/../g).map(pair => parseInt(pair, 16))
+  const linear = rgb.map(n => n <= 10 ? n / 3294.6 : ((n / 255 + 0.055) / 1.055) ** 2.4)
+  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  if (luminance >= 0.21) return new Color(hex)
+  const lighter = rgb.map(n => Math.round((n + 255) / 2).toString(16).padStart(2, "0"))
+  return new Color("#" + lighter.join(""))
+}
 
 // Короткие подписи помогают сохранить одинаковый макет на двух размерах.
 const subjects = {
@@ -82,6 +94,9 @@ function label(stack, value, size, bold, color) {
   const item = stack.addText(value)
   item.font = bold ? Font.boldSystemFont(size) : Font.mediumSystemFont(size)
   item.textColor = color
+  item.shadowColor = outline
+  item.shadowRadius = 1.5
+  item.shadowOffset = new Point(0, 0.5)
   item.lineLimit = 1
   item.minimumScaleFactor = 0.72
   return item
@@ -110,7 +125,7 @@ function drawRing(fraction, value, accent) {
   ctx.opaque = false
   ctx.respectScreenScale = true
   ctx.setLineWidth(4)
-  ctx.setStrokeColor(new Color("#333336"))
+  ctx.setStrokeColor(new Color("#FFFFFF", 0.3))
   ctx.strokeEllipse(new Rect(3, 3, 40, 40))
   if (fraction > 0) {
     const path = new Path()
@@ -126,8 +141,12 @@ function drawRing(fraction, value, accent) {
     ctx.strokePath()
   }
   ctx.setFont(Font.boldSystemFont(15))
-  ctx.setTextColor(white)
   ctx.setTextAlignedCenter()
+  ctx.setTextColor(outline)
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    ctx.drawTextInRect(value, new Rect(dx, 13 + dy, 46, 21))
+  }
+  ctx.setTextColor(white)
   ctx.drawTextInRect(value, new Rect(0, 13, 46, 21))
   return ctx.getImage()
 }
@@ -153,38 +172,79 @@ function snowBackground(now, family) {
   return ctx.getImage()
 }
 
-function makeWidget(now, family, hex) {
+// Контуры и прозрачные просветы сохраняют рисунок, когда iOS перекрашивает изображение.
+function winterScene(now) {
+  const ctx = new DrawContext()
+  ctx.size = new Size(124, 34)
+  ctx.opaque = false
+  ctx.respectScreenScale = true
+  const scene = new Path()
+  function line(x1, y1, x2, y2) {
+    scene.move(new Point(x1, y1))
+    scene.addLine(new Point(x2, y2))
+  }
+
+  // Купол из снежных блоков и арочный вход.
+  scene.move(new Point(42, 30))
+  scene.addCurve(new Point(79, 30), new Point(43, 5), new Point(76, 5))
+  line(42, 30, 65, 30)
+  scene.move(new Point(65, 30))
+  scene.addQuadCurve(new Point(75, 30), new Point(69, 12))
+  line(75, 30, 79, 30)
+  line(48, 18, 73, 18)
+  line(45, 24, 66, 24)
+  line(57, 13, 57, 18)
+  line(63, 18, 63, 24)
+  line(53, 24, 53, 30)
+
+  // Снеговик в цилиндре с шарфом и руками-веточками.
+  scene.addEllipse(new Rect(92, 18, 15, 13))
+  scene.addEllipse(new Rect(95, 8, 9, 9))
+  line(93, 8, 106, 8)
+  scene.addRect(new Rect(96, 3, 7, 4))
+  line(95, 17, 104, 17)
+  line(103, 17, 106, 21)
+  line(103, 12, 107, 13)
+  line(100, 11, 100.8, 11)
+  line(99, 22, 100, 22)
+  line(99, 26, 100, 26)
+  line(93, 22, 87, 17)
+  line(106, 22, 112, 16)
+
+  const minute = Math.floor(now.getTime() / 60000)
+  for (let i = 0; i < 10; i++) {
+    const x = 5 + 12.6 * i + 1.5 * Math.sin(minute / 4 + i)
+    // Над фигурами снег остаётся в небе, чтобы детали не сливались.
+    if (x > 85 && x < 114) continue
+    const fall = x > 39 && x < 82 ? 6 : 27
+    const y = 3.5 + (minute * (1 + i % 2) + 7 * i) % fall
+    const r = i % 3 === 0 ? 2.8 : 2
+    for (let arm = 0; arm < 3; arm++) {
+      const dx = r * Math.sin(arm * Math.PI / 3)
+      const dy = r * Math.cos(arm * Math.PI / 3)
+      line(x - dx, y - dy, x + dx, y + dy)
+    }
+  }
+  ctx.addPath(scene)
+  ctx.setStrokeColor(outline)
+  ctx.setLineWidth(3)
+  ctx.strokePath()
+  ctx.addPath(scene)
+  ctx.setStrokeColor(white)
+  ctx.setLineWidth(1.35)
+  ctx.strokePath()
+  return ctx.getImage()
+}
+
+function makeWidget(now, family, hex, monochrome) {
   const state = schedule(now)
   const {day, lesson, lessons, index, active} = state
   const next = lessons[index + 1]
-  const accent = new Color(hex)
+  const accent = monochrome ? white : readableAccent(hex)
   const w = new ListWidget()
   w.backgroundImage = snowBackground(now, family)
   w.url = URLScheme.forRunningScript()
-  w.setPadding(12, 14, 12, 14)
-
-  // Снег отдельным слоем содержимого для прозрачного оформления iOS.
-  const snowWidth = family === "small" ? 114 : 260
-  const snow = new DrawContext()
-  snow.size = new Size(snowWidth, 12)
-  snow.opaque = false
-  snow.respectScreenScale = true
-  const minute = Math.floor(now.getTime() / 60000)
-  const count = family === "small" ? 7 : 15
-  for (let i = 0; i < count; i++) {
-    const x = 2 + i * (snowWidth - 10) / count + 2 * Math.sin(minute / 7 + i)
-    const y = (i * 5 + minute) % 8
-    snow.setFillColor(new Color("#FFFFFF", i % 3 === 0 ? 1 : 0.75))
-    if (i % 3 === 0) {
-      snow.fillRect(new Rect(x, y + 2, 6, 2))
-      snow.fillRect(new Rect(x + 2, y, 2, 6))
-    } else {
-      snow.fillEllipse(new Rect(x, y, 2.5, 2.5))
-    }
-  }
-  const snowStrip = w.addImage(snow.getImage())
-  snowStrip.imageSize = new Size(snowWidth, 12)
-  snowStrip.centerAlignImage()
+  w.setPadding(8, 10, 8, 10)
   const remaining = Math.ceil((state.refresh - now) / 60000)
   const sameDay = day.toDateString() === now.toDateString()
   const near = sameDay && remaining <= 60
@@ -207,7 +267,10 @@ function makeWidget(now, family, hex) {
   layout.centerAlignContent()
   const left = layout.addStack()
   left.layoutVertically()
-  left.addSpacer(8)
+  const winter = left.addImage(winterScene(now))
+  winter.imageSize = new Size(124, 34)
+  winter.leftAlignImage()
+  left.addSpacer(3)
   const top = left.addStack()
   top.centerAlignContent()
   const prefix = active ? "до " + lesson.end : weekdays[day.getDay()] + " " + lesson.start
@@ -216,7 +279,7 @@ function makeWidget(now, family, hex) {
   label(top, "УРОК " + lesson.number, 11, true, accent)
   left.addSpacer(3)
   subjectLine(left, lesson, 21, accent)
-  left.addSpacer(18)
+  left.addSpacer(7)
   const footer = left.addStack()
   footer.centerAlignContent()
   const ringValue = near ? String(remaining) : weekdays[day.getDay()]
@@ -235,9 +298,10 @@ function makeWidget(now, family, hex) {
     const list = layout.addStack()
     list.layoutVertically()
     lessons.forEach((item, i) => {
-      const shade = i === index ? accent : i < index ? new Color("#77777C") : white
+      const shade = i === index ? accent : i < index ? gray : white
       const roomSuffix = item.room == null ? "" : " (" + item.room + ")"
-      label(list, item.number + ".  " + subjects[item.name][0] + roomSuffix, i === index ? 14 : 12, i === index, shade)
+      const marker = i === index ? "› " : ""
+      label(list, marker + item.number + ".  " + subjects[item.name][0] + roomSuffix, i === index ? 14 : 12, i === index, shade)
       if (i < lessons.length - 1) list.addSpacer(1)
     })
   }
@@ -289,6 +353,7 @@ async function pickColor(hex) {
 }
 
 let hex = storedColor()
+let monochrome = Keychain.contains(monoKey) && Keychain.get(monoKey) === "1"
 let family = config.widgetFamily || "medium"
 if (!config.runsInWidget) {
   const menu = new Alert()
@@ -296,16 +361,21 @@ if (!config.runsInWidget) {
   menu.addAction("Средний виджет")
   menu.addAction("Маленький виджет")
   menu.addAction("Изменить цвет")
+  menu.addAction(monochrome ? "Включить цвет" : "Однотонный режим")
   menu.addCancelAction("Закрыть")
   const choice = await menu.presentSheet()
   if (choice >= 0) {
     if (choice === 2) hex = await pickColor(hex)
+    if (choice === 3) {
+      monochrome = !monochrome
+      Keychain.set(monoKey, monochrome ? "1" : "0")
+    }
     family = choice === 1 ? "small" : "medium"
-    const preview = makeWidget(new Date(), family, hex)
+    const preview = makeWidget(new Date(), family, hex, monochrome)
     if (family === "small") await preview.presentSmall()
     else await preview.presentMedium()
   }
 } else {
-  Script.setWidget(makeWidget(new Date(), family, hex))
+  Script.setWidget(makeWidget(new Date(), family, hex, monochrome))
 }
 Script.complete()
