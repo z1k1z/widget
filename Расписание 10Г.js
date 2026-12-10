@@ -172,68 +172,172 @@ function snowBackground(now, family) {
   return ctx.getImage()
 }
 
-// Контуры и прозрачные просветы сохраняют рисунок, когда iOS перекрашивает изображение.
-function winterScene(now) {
-  const ctx = new DrawContext()
-  ctx.size = new Size(124, 34)
-  ctx.opaque = false
-  ctx.respectScreenScale = true
-  const scene = new Path()
-  function line(x1, y1, x2, y2) {
-    scene.move(new Point(x1, y1))
-    scene.addLine(new Point(x2, y2))
-  }
+const sceneHeight = 36
 
-  // Купол из снежных блоков и арочный вход.
-  scene.move(new Point(42, 30))
-  scene.addCurve(new Point(79, 30), new Point(43, 5), new Point(76, 5))
-  line(42, 30, 65, 30)
-  scene.move(new Point(65, 30))
-  scene.addQuadCurve(new Point(75, 30), new Point(69, 12))
-  line(75, 30, 79, 30)
-  line(48, 18, 73, 18)
-  line(45, 24, 66, 24)
-  line(57, 13, 57, 18)
-  line(63, 18, 63, 24)
-  line(53, 24, 53, 30)
+function snowSurface(x) {
+  return 30 - 2 * Math.sin(x / 12) - 1.4 * Math.cos(x / 7)
+}
 
-  // Снеговик в цилиндре с шарфом и руками-веточками.
-  scene.addEllipse(new Rect(92, 18, 15, 13))
-  scene.addEllipse(new Rect(95, 8, 9, 9))
-  line(93, 8, 106, 8)
-  scene.addRect(new Rect(96, 3, 7, 4))
-  line(95, 17, 104, 17)
-  line(103, 17, 106, 21)
-  line(103, 12, 107, 13)
-  line(100, 11, 100.8, 11)
-  line(99, 22, 100, 22)
-  line(99, 26, 100, 26)
-  line(93, 22, 87, 17)
-  line(106, 22, 112, 16)
-
-  const minute = Math.floor(now.getTime() / 60000)
-  for (let i = 0; i < 10; i++) {
-    const x = 5 + 12.6 * i + 1.5 * Math.sin(minute / 4 + i)
-    // Над фигурами снег остаётся в небе, чтобы детали не сливались.
-    if (x > 85 && x < 114) continue
-    const fall = x > 39 && x < 82 ? 6 : 27
-    const y = 3.5 + (minute * (1 + i % 2) + 7 * i) % fall
-    const r = i % 3 === 0 ? 2.8 : 2
+// Один и тот же полёт снежинок на кадре виджета и в живом просмотре.
+function traceSnow(width, height, seconds, line) {
+  const count = Math.ceil(width / 13) * Math.ceil(height / 90)
+  for (let i = 0; i < count; i++) {
+    const depth = ((i * 13 + 5) % 19) / 18
+    const sway = Math.sin(seconds * (0.45 + depth * 0.3) + i) * (2 + 3 * depth)
+    const x = (i * 73.3 + seconds * (1.1 + depth) + sway + 8) % (width + 8) - 4
+    const y = (i * 47.7 + seconds * (4 + 5.3 * depth)) % (height + 8) - 4
+    const radius = 1.15 + 1.55 * depth
+    if (y + radius >= height - sceneHeight + snowSurface(x)) continue
+    const tilt = i + seconds * (i % 2 ? 0.32 : -0.24)
     for (let arm = 0; arm < 3; arm++) {
-      const dx = r * Math.sin(arm * Math.PI / 3)
-      const dy = r * Math.cos(arm * Math.PI / 3)
+      const angle = tilt + arm * Math.PI / 3
+      const dx = radius * Math.cos(angle)
+      const dy = radius * Math.sin(angle)
       line(x - dx, y - dy, x + dx, y + dy)
     }
   }
-  ctx.addPath(scene)
-  ctx.setStrokeColor(outline)
-  ctx.setLineWidth(3)
-  ctx.strokePath()
-  ctx.addPath(scene)
-  ctx.setStrokeColor(white)
-  ctx.setLineWidth(1.35)
-  ctx.strokePath()
+}
+
+function winterScene(width, monochrome, now) {
+  const ctx = new DrawContext()
+  ctx.size = new Size(width, sceneHeight)
+  ctx.opaque = false
+  ctx.respectScreenScale = true
+  const ink = monochrome ? white : new Color("#DEF6FF")
+  const powder = new Color(monochrome ? "#FFFFFF" : "#B9E4F6", 0.32)
+  function stroke(path, color, weight) {
+    ctx.addPath(path)
+    ctx.setStrokeColor(color)
+    ctx.setLineWidth(weight)
+    ctx.strokePath()
+  }
+  function snowyShape(path) {
+    ctx.addPath(path)
+    ctx.setFillColor(powder)
+    ctx.fillPath()
+    stroke(path, outline, 2.6)
+    stroke(path, ink, 1.2)
+  }
+  function segment(path, x1, y1, x2, y2) {
+    path.move(new Point(x1, y1))
+    path.addLine(new Point(x2, y2))
+  }
+  if (now) {
+    const flakes = new Path()
+    traceSnow(width, sceneHeight, now.getTime() / 1000,
+      (x1, y1, x2, y2) => segment(flakes, x1, y1, x2, y2))
+    stroke(flakes, outline, 1.9)
+    stroke(flakes, ink, 0.95)
+  }
+
+  const x = width / 2 - 13
+  const foot = snowSurface(x)
+  const dome = new Path()
+  dome.move(new Point(x - 18, snowSurface(x - 18)))
+  dome.addCurve(new Point(x + 18, snowSurface(x + 18)),
+    new Point(x - 17, foot - 25), new Point(x + 16, foot - 25))
+  dome.addLine(new Point(x + 12, snowSurface(x + 12)))
+  dome.addQuadCurve(new Point(x + 2, snowSurface(x + 2)), new Point(x + 7, foot - 18))
+  dome.closeSubpath()
+  snowyShape(dome)
+
+  const details = new Path()
+  segment(details, x - 13, foot - 12, x + 12, foot - 12)
+  segment(details, x - 16, foot - 6, x + 3, foot - 6)
+  segment(details, x - 3, foot - 17, x - 3, foot - 12)
+  segment(details, x - 8, foot - 12, x - 8, foot - 6)
+
+  const mx = x + 39
+  const base = snowSurface(mx)
+  const body = new Path()
+  body.addEllipse(new Rect(mx - 7, base - 13, 14, 14))
+  body.addEllipse(new Rect(mx - 4.5, base - 22, 9, 9))
+  snowyShape(body)
+  details.addRect(new Rect(mx - 3, base - 27, 6, 4))
+  segment(details, mx - 6, base - 22, mx + 6, base - 22)
+  segment(details, mx - 4, base - 13, mx + 4, base - 13)
+  segment(details, mx + 3, base - 13, mx + 6, base - 9)
+  segment(details, mx + 4, base - 18, mx + 7, base - 17)
+  segment(details, mx, base - 19, mx + 0.8, base - 19)
+  segment(details, mx, base - 8, mx + 1, base - 8)
+  segment(details, mx, base - 4, mx + 1, base - 4)
+  segment(details, mx - 6, base - 9, mx - 12, base - 14)
+  segment(details, mx + 6, base - 9, mx + 11, base - 15)
+  stroke(details, outline, 2.2)
+  stroke(details, ink, 1)
+
+  const bank = new Path()
+  bank.move(new Point(-2, snowSurface(-2)))
+  for (let sx = 0; sx < width; sx += 2) bank.addLine(new Point(sx, snowSurface(sx)))
+  bank.addLine(new Point(width + 2, snowSurface(width + 2)))
+  bank.addLine(new Point(width + 2, sceneHeight + 2))
+  bank.addLine(new Point(-2, sceneHeight + 2))
+  bank.closeSubpath()
+  snowyShape(bank)
+
+  // Крупинки того же оттенка оставляют фактуру даже при системном тонировании.
+  ctx.setFillColor(new Color("#FFFFFF", 0.72))
+  for (let sx = 2; sx < width; sx += 3) {
+    const sy = snowSurface(sx) + 1.8 + (sx * 7 % 13) / 3
+    ctx.fillEllipse(new Rect(sx, sy, 0.85, 0.85))
+  }
+  for (const [sx, sy] of [[x - 11, foot - 8], [x, foot - 15], [x - 5, foot - 3],
+    [mx - 3, base - 6], [mx + 3, base - 9], [mx - 2, base - 17]]) {
+    ctx.fillEllipse(new Rect(sx, sy, 1, 1))
+  }
   return ctx.getImage()
+}
+
+async function presentLiveSnow(monochrome) {
+  const width = 186
+  const landscape = Data.fromPNG(winterScene(width, monochrome)).toBase64String()
+  const sky = monochrome ? "#222222, #080808" : "#20354A, #09131E"
+  const view = new WebView()
+  await view.loadHTML(`<!doctype html><html lang="ru"><meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <style>
+  html,body{height:100%;margin:0;overflow:hidden;background:linear-gradient(0deg,${sky})}
+  canvas{position:absolute;inset:0;width:100%;height:100%}
+  img{position:absolute;bottom:0;left:0;width:100%;height:auto;pointer-events:none}
+  </style><canvas aria-hidden="true"></canvas>
+  <img alt="Иглу и снеговик на сугробах" src="data:image/png;base64,${landscape}">
+  <script>
+  const sceneHeight = ${sceneHeight}
+  ${snowSurface.toString()}
+  ${traceSnow.toString()}
+  const canvas = document.querySelector("canvas")
+  const ctx = canvas.getContext("2d")
+  const motion = matchMedia("(prefers-reduced-motion: reduce)")
+  let frame
+  function draw() {
+    const height = canvas.clientHeight * ${width} / canvas.clientWidth
+    ctx.clearRect(0, 0, ${width}, height)
+    ctx.beginPath()
+    traceSnow(${width}, height, Date.now() / 1000, (x1, y1, x2, y2) => {
+      ctx.moveTo(x1, y1)
+      ctx.lineTo(x2, y2)
+    })
+    ctx.strokeStyle = "rgba(255,255,255,0.82)"
+    ctx.lineWidth = 0.8
+    ctx.stroke()
+    if (!motion.matches && !document.hidden) frame = requestAnimationFrame(draw)
+  }
+  function resize() {
+    cancelAnimationFrame(frame)
+    if (!canvas.clientWidth || !canvas.clientHeight) return
+    const ratio = Math.min(window.devicePixelRatio || 1, 3)
+    canvas.width = Math.round(canvas.clientWidth * ratio)
+    canvas.height = Math.round(canvas.clientHeight * ratio)
+    const scale = canvas.width / ${width}
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    draw()
+  }
+  addEventListener("resize", resize)
+  document.addEventListener("visibilitychange", resize)
+  motion.addEventListener("change", resize)
+  resize()
+  </script></html>`)
+  await view.present()
 }
 
 function makeWidget(now, family, hex, monochrome) {
@@ -244,7 +348,7 @@ function makeWidget(now, family, hex, monochrome) {
   const w = new ListWidget()
   w.backgroundImage = snowBackground(now, family)
   w.url = URLScheme.forRunningScript()
-  w.setPadding(8, 10, 8, 10)
+  w.setPadding(5, 0, 0, 0)
   const remaining = Math.ceil((state.refresh - now) / 60000)
   const sameDay = day.toDateString() === now.toDateString()
   const near = sameDay && remaining <= 60
@@ -265,12 +369,9 @@ function makeWidget(now, family, hex, monochrome) {
   w.addSpacer()
   const layout = w.addStack()
   layout.centerAlignContent()
+  layout.setPadding(0, 10, 0, 10)
   const left = layout.addStack()
   left.layoutVertically()
-  const winter = left.addImage(winterScene(now))
-  winter.imageSize = new Size(124, 34)
-  winter.leftAlignImage()
-  left.addSpacer(3)
   const top = left.addStack()
   top.centerAlignContent()
   const prefix = active ? "до " + lesson.end : weekdays[day.getDay()] + " " + lesson.start
@@ -301,11 +402,15 @@ function makeWidget(now, family, hex, monochrome) {
       const shade = i === index ? accent : i < index ? gray : white
       const roomSuffix = item.room == null ? "" : " (" + item.room + ")"
       const marker = i === index ? "› " : ""
-      label(list, marker + item.number + ".  " + subjects[item.name][0] + roomSuffix, i === index ? 14 : 12, i === index, shade)
-      if (i < lessons.length - 1) list.addSpacer(1)
+      label(list, marker + item.number + ".  " + subjects[item.name][0] + roomSuffix, i === index ? 13 : 11.5, i === index, shade)
+      if (lessons.length < 7 && i < lessons.length - 1) list.addSpacer(1)
     })
   }
   w.addSpacer()
+  const width = family === "small" ? 150 : 316
+  const winter = w.addImage(winterScene(width, monochrome, now))
+  winter.imageSize = new Size(width, sceneHeight)
+  winter.centerAlignImage()
   return w
 }
 
@@ -364,9 +469,12 @@ if (!config.runsInWidget) {
   menu.addAction("Маленький виджет")
   menu.addAction("Изменить цвет")
   menu.addAction(monochrome ? "Включить цвет" : "Однотонный режим")
+  menu.addAction("Живой снег")
   menu.addCancelAction("Закрыть")
   const choice = await menu.presentSheet()
-  if (choice >= 0) {
+  if (choice === 4) {
+    await presentLiveSnow(monochrome)
+  } else if (choice >= 0) {
     if (choice === 2) hex = await pickColor(hex)
     if (choice === 3) {
       monochrome = !monochrome
