@@ -152,6 +152,8 @@ function snowField(width, seconds, gust, monochrome) {
   ctx.size = new Size(width, 152)
   ctx.opaque = false
   ctx.respectScreenScale = true
+  const flakeEdge = monochrome ? new Color("#FFFFFF", 0.42) : new Color("#111111", 0.18)
+  const flakeInk = new Color(monochrome ? "#FFFFFF" : "#D4EBFD", gust ? 0.46 : 0.33)
   const flakes = new Path()
   traceSnow(width, ctx.size.height, seconds, (x1, y1, x2, y2) => {
     flakes.move(new Point(x1, y1))
@@ -159,11 +161,11 @@ function snowField(width, seconds, gust, monochrome) {
   }, gust)
   ctx.addPath(flakes)
   ctx.setLineWidth(1.7)
-  ctx.setStrokeColor(new Color("#111111", 0.18))
+  ctx.setStrokeColor(flakeEdge)
   ctx.strokePath()
   ctx.addPath(flakes)
   ctx.setLineWidth(0.8)
-  ctx.setStrokeColor(new Color(monochrome ? "#FFFFFF" : "#D4EBFD", gust ? 0.46 : 0.33))
+  ctx.setStrokeColor(flakeInk)
   ctx.strokePath()
   return ctx.getImage()
 }
@@ -201,6 +203,7 @@ function winterScene(width, monochrome, seconds = 0, gust = false) {
   ctx.respectScreenScale = true
   const ink = monochrome ? white : new Color("#DEF6FF")
   const powder = new Color(monochrome ? "#FFFFFF" : "#B9E4F6", 0.32)
+  const edge = monochrome ? white : outline
   function stroke(path, color, weight) {
     ctx.addPath(path)
     ctx.setStrokeColor(color)
@@ -211,7 +214,7 @@ function winterScene(width, monochrome, seconds = 0, gust = false) {
     ctx.addPath(path)
     ctx.setFillColor(fill)
     ctx.fillPath()
-    stroke(path, outline, 2.6)
+    stroke(path, edge, 2.6)
     stroke(path, edge, 1.2)
   }
   function segment(path, x1, y1, x2, y2) {
@@ -302,7 +305,7 @@ function winterScene(width, monochrome, seconds = 0, gust = false) {
   segment(details, mx, base - 4, mx + 1, base - 4)
   segment(details, mx - 6, base - 9, mx - 12, base - 14)
   segment(details, mx + 6, base - 9, mx + 11, base - 15)
-  stroke(details, outline, 2.2)
+  stroke(details, edge, 2.2)
   stroke(details, ink, 1)
 
   const tx = width - 32
@@ -351,7 +354,7 @@ function winterScene(width, monochrome, seconds = 0, gust = false) {
   const logs = new Path()
   segment(logs, fx - 6, fy - 3.6, fx + 6, fy - 0.6)
   segment(logs, fx - 6, fy - 0.6, fx + 6, fy - 3.6)
-  stroke(logs, outline, 3)
+  stroke(logs, edge, 3)
   stroke(logs, pigment("#D3AA83"), 1.2)
 
   // Несколько полупрозрачных слоёв смягчают гребень, края исчезают в фоне.
