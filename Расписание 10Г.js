@@ -60,13 +60,13 @@ const gray = new Color("#D0D0D0")
 const outline = new Color("#101010", 0.9)
 
 // Сохраняем выбранный HEX, а для мелких надписей осветляем слишком тёмный акцент.
-function readableAccent(hex) {
+function readableAccentHex(hex) {
   const rgb = hex.slice(1).match(/../g).map(pair => parseInt(pair, 16))
   const linear = rgb.map(n => n <= 10 ? n / 3294.6 : ((n / 255 + 0.055) / 1.055) ** 2.4)
   const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
-  if (luminance >= 0.21) return new Color(hex)
+  if (luminance >= 0.21) return hex
   const lighter = rgb.map(n => Math.round((n + 255) / 2).toString(16).padStart(2, "0"))
-  return new Color("#" + lighter.join(""))
+  return "#" + lighter.join("")
 }
 
 // Короткие подписи помогают сохранить одинаковый макет на двух размерах.
@@ -240,7 +240,7 @@ function makeWidget(now, family, hex, monochrome) {
   const state = schedule(now)
   const {day, lesson, lessons, index, active} = state
   const next = lessons[index + 1]
-  const accent = monochrome ? white : readableAccent(hex)
+  const accent = monochrome ? white : new Color(readableAccentHex(hex))
   const w = new ListWidget()
   w.backgroundImage = snowBackground(now, family)
   w.url = URLScheme.forRunningScript()
@@ -330,10 +330,12 @@ async function pickColor(hex) {
   <label>HEX <input id="code" type="text" value="${hex}" maxlength="7" autocapitalize="characters" spellcheck="false"></label>
   <p>Выбери оттенок или введи его код. Закрой это окно кнопкой «Готово», чтобы применить цвет.</p>
   <script>
+  ${readableAccentHex.toString()}
   const picker=document.getElementById("picker"), code=document.getElementById("code"), accent=document.getElementById("accent");
-  function sync(){code.value=picker.value.toUpperCase();accent.style.color=picker.value}
+  function updateSample(){accent.style.color=readableAccentHex(picker.value)}
+  function sync(){code.value=picker.value.toUpperCase();updateSample()}
   picker.oninput=sync;picker.onchange=sync;
-  code.oninput=()=>{const v=code.value.replace(/^#/,"");if(/^[0-9a-f]{6}$/i.test(v)){picker.value="#"+v;accent.style.color=picker.value}};
+  code.oninput=()=>{const v=code.value.replace(/^#/,"");if(/^[0-9a-f]{6}$/i.test(v)){picker.value="#"+v;updateSample()}};
   sync();
   </script></html>`)
   await view.present()
